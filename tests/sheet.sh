@@ -1,0 +1,3 @@
+#!/bin/bash
+# tests/sheet.sh out.jpg columns width pictures...
+G=${GODOT:-godot}; "$G" --headless -s "$(cd "$(dirname "$0")" && pwd)/sheet.gd" -- "$@" >/dev/null 2>&1

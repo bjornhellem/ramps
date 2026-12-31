@@ -1,0 +1,137 @@
+name: Build
+# Every push to main is built for Windows and Linux and tried out. A tag such as v0.5.0 also makes a draft release;
+# tools/release-mac.sh, run on a Mac, checks these builds, adds the Mac ones, signs the list and publishes it.
+on:
+  push:
+    branches: [main, "build/**"]
+    tags: ["v*"]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
+env:
+  GODOT_VERSION: "4.8"
+  EDITOR_SHA512: 3b56f9fe8f0ea24c9af9ed820d6f7897664aef4aa0fba5fa8cfc2ed6022782bba1a7a1ca69b940e680b0e942b3e154c651db1609c9eb9c96f31f2fad8352193b
+  TEMPLATES_SHA512: 1a9f118018565249d83751c9278940b08c1c00bf5c02951a55741a122cefed497fe7178832ec3818b3887f7adab03b0e4f07b0526080325292d2a08679f7e307
+jobs:
+  export:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: The tag must match the version in the game
+        if: startsWith(github.ref, 'refs/tags/')
+        run: grep -q "^const VERSION := \"${GITHUB_REF_NAME#v}\"" scripts/defs.gd
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        id: godot
+        with:
+          path: ~/godot
+          key: godot-${{ env.GODOT_VERSION }}-1
+      - name: Get Godot and its export templates
+        if: steps.godot.outputs.cache-hit != 'true'
+        run: |
+          base=https://github.com/godotengine/godot/releases/download/$GODOT_VERSION-stable/Godot_v$GODOT_VERSION-stable
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/editor.zip" "${base}_linux.x86_64.zip"
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/templates.zip" "${base}_export_templates.tpz"
+          echo "$EDITOR_SHA512  $RUNNER_TEMP/editor.zip" | sha512sum -c
+          echo "$TEMPLATES_SHA512  $RUNNER_TEMP/templates.zip" | sha512sum -c
+          mkdir -p ~/godot
+          unzip -q "$RUNNER_TEMP/editor.zip" -d ~/godot
+          mv ~/godot/Godot_v*_linux.x86_64 ~/godot/godot
+          unzip -q "$RUNNER_TEMP/templates.zip" templates/version.txt 'templates/linux_release.*' 'templates/windows_release_x86_64*' -d ~/godot
+      - name: Export
+        run: |
+          mkdir -p ~/.local/share/godot/export_templates
+          ln -s ~/godot/templates ~/.local/share/godot/export_templates/$(cat ~/godot/templates/version.txt)
+          export GODOT=~/godot/godot
+          for t in linux windows; do tools/export.sh test-$t; mkdir -p keep; tar cf "keep/test-$t.tar" -C dist test; done
+          tools/export.sh others
+      - name: Run the tests
+        run: GODOT=~/godot/godot tests/run.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: builds
+          path: dist/*
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 14
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: update-test
+          path: keep/*
+          retention-days: 3
+  try:
+    needs: export
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-24.04, name: linux-x64 }
+          - { os: ubuntu-24.04-arm, name: linux-arm64 }
+          - { os: windows-latest, name: windows-x64 }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: builds
+          path: dist
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: update-test
+          path: keep
+      - name: Start the server and join it with the game
+        env:
+          NAME: ${{ matrix.name }}
+        run: |
+          cd dist
+          [ ! -f "../keep/test-${NAME%%-*}.tar" ] || tar xf "../keep/test-${NAME%%-*}.tar"
+          for f in *"$NAME".tar.gz; do [ -f "$f" ] && tar xzf "$f"; done
+          for f in *"$NAME".zip; do if [ ! -f "$f" ]; then continue; else 7z x -y "$f" >/dev/null; fi; done
+          rm -f ./*.zip ./*.tar.gz
+          case $NAME in
+            linux-x64) s=$(ls -d RampsServer-*/RampsServer); g=$(ls -d Ramps-*/Ramps) ;;
+            linux-arm64) s=$(ls -d RampsServer-*/RampsServer); g= ;;
+            windows-x64) s=$(ls -d RampsServer-*/RampsServer.console.exe); g=$(ls -d Ramps-*/Ramps.exe) ;;
+          esac
+          ../tests/smoke.sh "$PWD/$s" ${g:+"$PWD/$g"}
+          [ -z "$g" ] || ../tests/update.sh "$PWD/test/$(ls test | grep ^Ramps)" "$NAME" "$PWD/test"
+  publish:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: try
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: builds
+          path: dist
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: dist/Ramps*
+      - name: Make the draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cat > notes.md <<'N'
+          **Play:** download `Ramps` for your system and unpack it. **Host without a screen:** take `RampsServer`.
+          Everybody in a game needs the same version.
+
+          - macOS: signed and checked by Apple. Say yes when it asks about the local network.
+          - Windows: if SmartScreen warns, choose *More info*, then *Run anyway*.
+          N
+          gh release create --draft "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag --title "Ramps ${GITHUB_REF_NAME#v}" --notes-file notes.md --generate-notes dist/Ramps*
