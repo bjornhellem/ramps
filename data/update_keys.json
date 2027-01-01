@@ -1,1 +1,7 @@
-{"about": "Public keys that may sign updates: the one in use, and a spare. tools/release-mac.sh explains how they are made.", "keys": ["", ""]}
+{
+ "about": "Public keys that may sign updates: the one in use, and a spare. tools/release-mac.sh explains how they are made.",
+ "keys": [
+  "-----BEGIN PUBLIC KEY-----\nMIIBojANBgkqhkiG9w0BAQEFAAOCAY8AMIIBigKCAYEArP8g5KKGCd6N9WPpde17\n75x2m12wUHT6nTEkUnZNfM+wLrvkVRikKNnowA6BWpzuZM9P897IZj4lfNEQ/8fI\n2yC8RaMF7xHH6rcacG03hKSeCtUmvifoepWZSh45+FluyGCCaOte2NiytXpg/jeD\nW6PDfPLBYHsCJz0pBxYgYclG8SxLr/gMnH6eqiL5kf1eL+XCMKFBpqdSRblOg4Pt\n2O4Lgbvj/vZBJ1f9Gy9mifaO/AvuZMHrXzEZa7vq14s82M+PXnbY5tJ7mnhFyi4u\nBPqC5xedDG/OXIuowuHJ4vqf0Mtcyo4f36d3vkIfaAFwcCmiMBe9pumWRoPva8jL\n2of86lhojEyhSCXhhem9jyO5d8yCdS5B/2EDq8z3YoPMOUIEQuTibrO6w0ld1BkE\ncYqfc21kyHHDJTvIVU7JbkZ5ojLyXQdIdWHwgCjf+xzSYgSBFlIiuzm7OLNBn71P\n+Qz2UTMY2qZgTj0WN3a+/dOTGpKJ5xHZqHfdzD/5qz85AgMBAAE=\n-----END PUBLIC KEY-----\n",
+  ""
+ ]
+}
