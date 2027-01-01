@@ -44,7 +44,7 @@ func _physics_process(_d: float) -> void:
 		if Cfg.args.has("trace") and c.at == int(Cfg.args.trace) and w.tick % 6 == 0:
 			var p := w.track.plats[c.at]
 			var r: Vector3 = p.b.transposed() * (c.pos - w.track.place(p, w.tick))
-			print("   t%d (%.1f %.1f %.1f) half %.1f %.1f v %.1f vy %.1f g%d e%.0f falls %d ang %s" % [w.tick, r.x, r.y, -r.z, p.hx, p.hz, c.vel.length(), c.vel.y, c.grounded, c.energy, c.falls, w.bots.values()[0].why if w.bots is Dictionary else w.bots[0].why])
+			print("   t%d (%.1f %.1f %.1f) half %.1f %.1f v %.1f vy %.1f up %.1f g%d e%.0f falls %d ang %s" % [w.tick, r.x, r.y, -r.z, p.hx, p.hz, c.vel.length(), c.vel.y, Basis(c.rot).y.y, c.grounded, c.energy, c.falls, w.bots.values()[0].why if w.bots is Dictionary else w.bots[0].why])
 		if c.done or w.ended or w.tick > World.START + 9 * 3600:
 			finish(c)
 			return

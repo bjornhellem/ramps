@@ -42,6 +42,8 @@ The game can update itself: choose **Update** in the menu.
 
 **Being tried out:** this way of flying is on Pinewhistle Ridge and in the paddock. The other five mountains still have a hop on Space (A) and lifting thrusters on Shift (B). The ring below the car shows where you will land. Green is good.
 
+The tyres can only do so much at once. Brake before a bend, not in it: too fast and the car runs wide. Ice and mud make every stop longer. The nose dives when you brake, and a hit on the corner turns a car round.
+
 ## Cars
 
 | Car | Abilities | |

@@ -88,12 +88,12 @@ func think(c: Car, w: World, dt: float) -> Array:
 			if in_front > 0 and in_front < (2.6 + v * 0.2 if not jets else 3.5 + v * 0.45) and absf(d.dot(way.cross(Vector3.UP))) < o.len / 2 + 1.5:
 				hop = 0.16 if not jets else 0.32
 				low = jets
-	if jets and c.energy > 30 and gap > 0.5 and c.grounded >= 2 and (edge < -0.8 and v < 6 or p.blink > 0 and c.energy > 45 and t.there(p, w.tick + 25) <= 0):      # hanging over the edge: up and away
+	if jets and c.energy > c.full() * (0.3 if c.grounded < 3 else 0.7) and gap > 0.5 and c.grounded >= 2 and (edge < -0.8 and v < 6 or p.blink > 0 and c.energy > 45 and t.there(p, w.tick + 25) <= 0):      # hanging over the edge: up and away
 		hop = 0.35
 		leap = true
 		return [bits | Car.BOOST, steer, -1.0]
 	# along a beam to its end before anything else: the sides are close
-	if jets and p.kind == "beam" and hop <= 0:
+	if p.kind == "beam" and hop <= 0 and not t.dangers.any(func(d): return d.type == "swing" and d.at == p.i):
 		var r: Vector3 = p.b.transposed() * (c.pos - ground)
 		if -r.z < p.hz - 3.2 and absf(r.x) < p.hx + 0.5:
 			var d: Vector3 = p.b * Vector3(-r.x, 0, -maxf(3.5, p.hz - 1.0 + r.z) if absf(r.x) < 0.8 else -4.0)
@@ -102,12 +102,15 @@ func think(c: Car, w: World, dt: float) -> Array:
 			if absf(a) > 0.5 and v < 3: return [bits | Car.DRIFT, clampf(-a * 2.6, -1, 1), 0.0]
 			return [bits, clampf(-a * 2.6, -1, 1), 1.0 if v < 4.5 else (-1.0 if v > 7 else 0.0)]
 	# joined together: just drive
-	if gap < 1.5 and rise < 0.9 and not (jets and (p.kind in ["rock", "beam"] or q.kind in ["rock", "beam"])):
+	if gap < 1.5 and rise < 0.9 and p.kind != "beam" and q.kind != "beam" and not (jets and (p.kind == "rock" or q.kind == "rock")):
 		var fast: float = [10.0, 13.0, 15.0, 17.0][skill] * clampf(1.15 - absf(angle) * 1.6, 0.45, 1.0)
 		if absf(angle) > 0.8 and v > 7: return [bits, steer, -1.0]
-		return [bits, steer, 1.0 if v < fast else 0.0]
+		var icy: bool = p.ice or q.ice           # braking takes twice as long there
+		if icy: fast = minf(fast, 11.0)
+		return [bits, steer, 1.0 if v < fast else (-1.0 if icy and v > fast + 2 else 0.0)]
 	# turn on the spot first
 	why = "turn %.2f edge %.1f gap %.1f rise %.1f" % [angle, edge, gap, rise]
+	if absf(angle) > 0.16 and stuck > 2.5 and fmod(stuck, 2.5) < 0.6 and v < 2.5: return [bits, 0.0, -0.7]      # the bumper is against something
 	if absf(angle) > 0.16 and edge < 9 and v < 4: return [bits | Car.DRIFT, steer, 0.0]
 	if absf(angle) > 0.35 and edge < 12: return [bits | (Car.DRIFT if v < 9 else 0), steer, -1.0 if v > 3 else 0.0]
 	if p.ramp > 0:            # everything it has
@@ -139,7 +142,8 @@ func think(c: Car, w: World, dt: float) -> Array:
 	if geyser: return [bits | (Car.DRIFT if v < 2 else 0), steer if absf(angle) > 0.1 else 0.0, 0.0]
 	why = "wait " + why
 	if not clear(c.pos, t, p, q, w.tick, air, rise) or pause > 0 or (need_jet and c.energy < c.full() * 0.93):
-		return [bits | Car.DRIFT, 0.0, -0.4 if edge < 0.2 and v < 2 else 0.0]
+		if edge < 0.2 and v < 2: return [bits, 0.0, -0.4]          # back from the edge, handbrake off
+		return [bits | Car.DRIFT, 0.0, 0.0]
 	why = "go " + why
 	var pace := clampf((gap + 4.5) / air, 3.0, 16.0)
 	var wall: bool = rise > 3.2 and gap < 3.6      # straight up from close by
@@ -300,7 +304,7 @@ func pilot(c: Car, w: World, p: Dictionary, q: Dictionary, dt: float) -> Array:
 		trick -= dt
 		return [Car.DRIFT, 0.0, trick_way]
 	if wall < -0.5 and up < 0.4 and c.vel.y <= 1:                          # above it: come down
-		return [Car.BOOST if c.vel.y < -13 else 0, 0.0, -1.0 if speed > 4 or c.vel.y < -13 else 0.0]
+		return [Car.BOOST if c.vel.y < -13 else 0, 0.0, -1.0 if speed > maxf(4.0, need + 1.0) or c.vel.y < -13 else 0.0]
 	var bits := 0
 	if c.kind == 0 and c.energy < 20 and (room < 4 or need > speed + 3): bits |= Car.A1
 	if c.kind == 2 and c.energy < 10 and c.vel.y < 0 and need > speed + 2: bits |= Car.A1

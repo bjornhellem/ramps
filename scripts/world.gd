@@ -274,6 +274,9 @@ func touch() -> void:
 				if into <= 0: continue
 				a.vel -= n * into * 1.35 * am
 				b.vel += n * into * 1.35 * (1 - am)
+				# a knock away from the middle turns the car
+				a.spin += (s[0] as Vector3).cross(-n * into * 1.35 * am) / 3.0
+				b.spin += (s[1] as Vector3).cross(n * into * 1.35 * (1 - am)) / 3.0
 				if a.kind == 0 and a.burn > 0: ram(a, b)
 				elif b.kind == 0 and b.burn > 0: ram(b, a)
 				elif into > 5: emit("bump", [a.slot, into])

@@ -13,7 +13,7 @@ func _ready() -> void:
 	money()
 	talk()
 	updates()
-	steps = [flight, hop, tricks, fight, fall, skip, knock, show_, seats, wire]
+	steps = [flight, hop, tricks, fight, fall, skip, road, knock, show_, seats, wire]
 
 func fresh(mode := 0, many := 3) -> void:
 	if w: w.free()
@@ -167,6 +167,65 @@ func skip() -> void:
 	run(1, [Car.RESET, 0.0, 0.0])
 	run(90)
 	ok("around the last obstacle is the summit, and it counts", c.done > 0, [c.at, c.reach])
+
+## Tyres and weight, on a large flat floor far above the mountain.
+func road() -> void:
+	var b := StaticBody3D.new()
+	var s := CollisionShape3D.new()
+	s.shape = BoxShape3D.new()
+	(s.shape as BoxShape3D).size = Vector3(190, 2, 190)
+	b.add_child(s)
+	b.position = Vector3(0, 300, 0)
+	w.add_child(b)
+	PhysicsServer3D.body_set_state(b.get_rid(), PhysicsServer3D.BODY_STATE_TRANSFORM, b.global_transform)
+	var c := w.me
+	var ride := func(v: float, st: float, th: float, mud: float, many := 75) -> Dictionary:
+		c.put(0)
+		c.pos = Vector3(0, 301 + c.def.wheel + c.def.travel, 0)
+		c.rot = Quaternion.IDENTITY
+		c.energy = 0
+		for i in 50: c.step(0, 0, 0, i, 1 / 60.0)
+		c.vel = Vector3(0, 0, -v)
+		var from := c.pos
+		var a := {nose=0.0, lean=0.0, up=1.0, turn=0.0, far=0.0}
+		for i in many:
+			c.muddy = mud
+			c.step(0, st, th, 50 + i, 1 / 60.0)
+			var t := Basis(c.rot)
+			if absf(t.z.y) > absf(a.nose): a.nose = t.z.y
+			if absf(t.x.y) > absf(a.lean): a.lean = t.x.y
+			a.up = minf(a.up, t.y.y)
+			if th < 0 and c.vel.z > -0.5: break
+		a.turn = absf(Vector2(0, -1).angle_to(Vector2(c.vel.x, c.vel.z)))
+		a.far = c.pos.distance_to(from)
+		return a
+	for k in Defs.CARS.size():
+		var who: String = Defs.CARS[k].name
+		c.setup(k, [0, 0, 0, 0, 0])
+		var brake: Dictionary = ride.call(20.0, 0.0, -1.0, 0.0)
+		var gas: Dictionary = ride.call(0.0, 0.0, 1.0, 0.0)
+		var slow: Dictionary = ride.call(12.0, 1.0, 0.4, 0.0)
+		var quick: Dictionary = ride.call(24.0, 1.0, 0.4, 0.0)
+		var mud: Dictionary = ride.call(20.0, 0.0, -1.0, 1.0, 200)
+		ok(who + ": the nose dives when braking and lifts with the gas", brake.nose > 0.02 and gas.nose < -0.02, [brake.nose, gas.nose])
+		ok(who + ": leans out of a bend, and never rolls over", slow.lean > 0.03 and minf(brake.up, minf(slow.up, quick.up)) > 0.85, [slow, quick])
+		ok(who + ": runs wide when too fast", quick.turn < slow.turn * 0.85, [slow.turn, quick.turn])
+		ok(who + ": stops in time, and later where it is slippery", brake.far < 12 and mud.far > brake.far * 1.3, [brake.far, mud.far])
+	# a hit on the corner turns a car round
+	var a := w.cars[0]
+	var o := w.cars[1]
+	for x: Car in [a, o]:
+		x.ghost = 0
+		x.wreck = 0
+		x.out = false
+		x.rot = Quaternion.IDENTITY
+		x.spin = Vector3.ZERO
+	a.pos = Vector3(0, 302, 0)
+	o.pos = Vector3(1.0, 302, -3.4)
+	a.vel = Vector3(0, 0, -15)
+	o.vel = Vector3.ZERO
+	w.touch()
+	ok("a hit on the corner turns the car", absf(o.spin.y) > 0.2 and o.spin.length() < 8, o.spin)
 
 func knock() -> void:
 	run(World.START + int(Defs.KNOCK * 60) + 5)

@@ -33,6 +33,9 @@ const DIVE := 0.95
 const DRAIN := 83.0     # a full tank is 1.2 seconds
 const REST := 1.0       # wheels down this long before the tank fills again
 var soaring := false
+# Tyres
+const TYRE := 28.0      # the most they can push, m/s2, with the car's own weight on them and ordinary rubber
+const BAR := 0.5        # how much of the lean in a bend the anti-roll bar leaves
 
 # how it moves
 var pos := Vector3.ZERO
@@ -266,6 +269,10 @@ func step(bits: int, st: float, th: float, tick: float, dt: float) -> void:
 		var r := f.cross(n)
 		var speed := vel.dot(f)
 		var slip := vel.dot(r)
+		# all the tyres can do, for turning, braking and gas together: more when pressed down, less over a crest
+		var load := clampf(push.dot(n) / Defs.G, 0.4, 2.2)
+		var most_push: float = TYRE * clampf(grip / 7.5, 0.45, 1.3) * load
+		var before := vel
 		drifting = bits & DRIFT != 0 and speed > 9
 		if th > 0: vel += f * def.accel * 0.8 * th * maxf(0, 1.0 - pow(maxf(speed, 0) / most, 2.2)) * hold * dt
 		elif th < 0: vel += f * th * (26.0 if speed > 1 else 9.0 * maxf(0, 1 + speed / 11)) * hold * dt
@@ -277,9 +284,19 @@ func step(bits: int, st: float, th: float, tick: float, dt: float) -> void:
 		vel -= r * slip * (1 - exp(-grip * (0.3 if drifting else 1.0) * hold * dt))
 		var want: float = -steer * def.turn * (1.45 if drifting else 1.0) * clampf(speed / 9, -1, 1) / (1 + maxf(0, absf(speed) - 14) * 0.021)
 		if pivot: want = -steer * 2.3         # turns on the spot
+		if not pivot:                         # at speed the front slides wide before the car turns tighter
+			var tight: float = most_push * (1.7 if drifting else 1.1) / maxf(absf(speed), 6.0)
+			if surface == 2: tight *= 1.6        # on ice the back comes round instead
+			want = clampf(want, -tight, tight)
 		var yaw := spin.dot(n)
 		spin += n * (want - yaw) * (1 - exp(-(5.0 + grip) * hold * dt))
 		# keep the wheels down over bumps, but never on a ramp: leaving that is the point
+		var pull := vel - before
+		pull = pull.limit_length(most_push * dt)
+		vel = before + pull
+		# the road pushes at the wheels, below the middle: the nose dives, squats, and the body leans out of the bend
+		var tall: float = minf(def.wheel + def.travel * 0.6, 0.95) * hold * hold      # and never over onto its nose
+		spin += (-n * tall).cross(f * pull.dot(f)) / long_i * 0.6 + (-n * tall).cross(r * pull.dot(r)) / side_i * BAR
 		if not rising: spin -= (spin - n * spin.dot(n)) * (1 - exp(-3.5 * dt))
 		coyote = 0.13
 	else:
@@ -431,7 +448,8 @@ func soar(b: Basis, th: float, pushing: bool, dt: float) -> void:
 	var roof := (flat * -sin(tilt) + Vector3.UP * cos(tilt)).rotated(nose, steer * 0.35)
 	var want := (fwd.cross(nose) + b.y.cross(roof)) * 3.2
 	want = want.limit_length(4.4) * sqrt(def.air) - Vector3.UP * steer * (2.1 if pushing else 1.3)
-	spin = spin.lerp(want, 1 - exp(-9 * dt))
+	# what turns keeps turning for a while when nobody steers
+	spin = spin.lerp(want, 1 - exp(-(9.0 if pushing or absf(th) > 0.1 or absf(steer) > 0.1 else 8.0) * dt))
 	# the flight follows the nose
 	vel -= right * vel.dot(right) * (1 - exp(-(2.8 if pushing else 1.2) * dt))
 	if pushing: return
