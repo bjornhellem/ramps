@@ -6,8 +6,8 @@ export GODOT=${GODOT:-godot}; G=$GODOT; O=$(mktemp -d); W=${*:-suite course solv
 g() { timeout 75 "$G" --headless --path . "$@"; }
 want() { [[ " $W " == *" $1 "* ]]; }
 jobs_=(); start() { n=$1; shift; ( "$@" >"$O/$n.log" 2>&1; echo $? >"$O/$n.code" ) & jobs_+=($!); }
-lan() {   # a host that plays, a guest, and one more who comes late; two matches
-	g -- --fresh --host --go=2 --port=27990 --name=Host --map=0 --size=4 --check=host --seconds=27 >"$O/lan-host.txt" 2>&1 & a=$!
+lan() {   # a host that plays, a guest, and one more who comes late; two matches. The host leaves last, also on a slow computer
+	g -- --fresh --host --go=2 --port=27990 --name=Host --map=0 --size=4 --check=host --seconds=34 >"$O/lan-host.txt" 2>&1 & a=$!
 	sleep 2; g -- --fresh --join=127.0.0.1:27990 --name=Anna --car=2 --check=guest --seconds=25 >"$O/lan-anna.txt" 2>&1 & b=$!
 	sleep 8; g -- --fresh --join=127.0.0.1:27990 --name=Late --car=4 --check=guest --seconds=17 >"$O/lan-late.txt" 2>&1 & c=$!
 	bad=0; for p in $a $b $c; do wait $p || bad=1; done
