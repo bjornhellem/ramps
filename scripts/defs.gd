@@ -2,7 +2,7 @@ class_name Defs
 extends RefCounted
 ## Every number about cars, abilities, items, modes and upgrades, in one place.
 const TITLE := "Ramps"
-const VERSION := "0.1.0"
+const VERSION := "0.1.1"
 const PROTOCOL := 2
 const MAX_CARS := 8
 const G := 16.0

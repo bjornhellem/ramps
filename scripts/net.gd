@@ -22,9 +22,18 @@ var nonce := str(randi())
 func _ready() -> void:
 	port = int(Cfg.args.get("port", PORT))
 	multiplayer.peer_disconnected.connect(gone)
+	multiplayer.peer_connected.connect(patient)
 	multiplayer.connected_to_server.connect(func(): hello.rpc_id(1, Defs.PROTOCOL, Cfg.me()))
 	multiplayer.connection_failed.connect(func(): close(); failed.emit("No answer from that game. Check the address, that the host has opened a game, and that the host's firewall allows it."))
 	multiplayer.server_disconnected.connect(func(): close(); lost.emit("The host closed the game."))
+
+## Building a mountain can keep a slow computer busy for many seconds. Silence is only taken for a lost player after
+## twenty, not five, or a slow guest would be thrown out just as the match starts.
+func patient(id: int) -> void:
+	if id != 1 and not multiplayer.is_server(): return      # guests have no line to each other
+	var e := multiplayer.multiplayer_peer as ENetMultiplayerPeer
+	var p := e.get_peer(id) if e else null
+	if p: p.set_timeout(0, 20000, 30000)
 
 func is_server() -> bool:
 	return not online or multiplayer.is_server()

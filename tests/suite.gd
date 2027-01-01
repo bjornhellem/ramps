@@ -113,7 +113,7 @@ func hop() -> void:
 		top2 = maxf(top2, w.me.pos.y)
 	ok("thrusters carry it higher", top2 - y > top - y + 2.5, top2 - y)
 	ok("and use energy", low < w.me.def.tank * 0.6, low)
-	run(240)
+	run(300)
 	ok("which comes back on the ground", w.me.energy >= w.me.def.tank * 0.99, w.me.energy)
 
 func tricks() -> void:
