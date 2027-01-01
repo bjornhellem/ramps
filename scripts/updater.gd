@@ -176,8 +176,9 @@ func unpack(here: String, stage: String) -> String:
 	progress.emit("Checking the download")
 	await get_tree().process_frame
 	var f := FileAccess.open(pack, FileAccess.READ)
-	if f == null or f.get_length() != size: return "The download is incomplete. Try again."
-	f.close()
+	var long := f.get_length() if f else -1
+	if f: f.close()          # before anything is given up: Windows does not delete an open file
+	if long != size: return "The download is incomplete. Try again."
 	if FileAccess.get_sha256(pack) != digest: return "The download does not match the signed list, so it was not installed."
 	progress.emit("Installing")
 	await get_tree().process_frame
@@ -201,8 +202,9 @@ func unpack(here: String, stage: String) -> String:
 			z.close()
 			fresh = stage.path_join("Ramps.exe")
 			var w := FileAccess.open(fresh, FileAccess.WRITE)
-			if data.is_empty() or w == null or not w.store_buffer(data): return "Could not unpack the new version."
-			w.close()
+			var whole: bool = w != null and not data.is_empty() and w.store_buffer(data)
+			if w: w.close()
+			if not whole: return "Could not unpack the new version."
 	if not FileAccess.file_exists(fresh) and not DirAccess.dir_exists_absolute(fresh): return "The new version is incomplete."
 	# A running program may be renamed, also on Windows, but not overwritten.
 	var old := here + ".old"
