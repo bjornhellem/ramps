@@ -12,7 +12,9 @@ cd "$(dirname "$0")/.."
 R=bjornhellem/ramps; KEY=${RAMPS_KEY:-$HOME/.config/ramps/update-key.pem}
 V=$(sed -n 's/^const VERSION := "\(.*\)"/\1/p' scripts/defs.gd)
 if [ "${1:-}" = public-key ]; then   # [spare]: puts the public half of the key, or of a spare one, in the game
-	openssl rsa -in "$KEY" -pubout | python3 -c 'import json,sys
+	[ -f "$KEY" ] || { echo "There is no update key at $KEY yet. Make it first, see the top of this file."; exit 1; }
+	pub=$(openssl rsa -in "$KEY" -pubout) || { echo "Could not open the key. Wrong password? Nothing was changed."; exit 1; }
+	printf '%s\n' "$pub" | python3 -c 'import json,sys
 f="data/update_keys.json"; d=json.load(open(f)); d["keys"][int(sys.argv[1])]=sys.stdin.read(); json.dump(d,open(f,"w"),indent=1)' "$([ "${2:-}" = spare ] && echo 1 || echo 0)"
 	echo "data/update_keys.json now has it"; exit 0
 fi
